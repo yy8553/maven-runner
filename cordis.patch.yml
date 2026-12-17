@@ -1,0 +1,18 @@
+- insert:
+    - id: maven-runner
+      name: '@local/maven-runner'
+      config:
+        workspaceRoot: 'F:\岳阳\综管'
+        mvnPath: ''
+        settingsFile: 'D:\eclipse4.15\env\maven\conf\settings.xml'
+        localRepository: 'D:\repository2'
+        extraArgs: ''
+        buildArgs: 'clean install'
+        buildBeforeStart: false
+        hotDeploy: true
+        jrebelAgentPath: ''
+        logBufferLines: 2000
+        healthIntervalMs: 2000
+        startTimeoutMs: 600000
+        stopWaitMs: 15000
+        maxScanDepth: 4

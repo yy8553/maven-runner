@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Maven runner",
+    "description": "IDE-like Maven run experience: scans the workspace for runnable modules (ports and context paths parsed from poms), one-shot builds (clean install by default, aggregate root supported), start/stop/restart with port pre-check and orphan adoption, health probing and live logs; agent tools and composer panel share one runtime.",
+    "detail": "docs/DETAIL.md"
+  }
+}
