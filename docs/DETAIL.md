@@ -143,3 +143,13 @@ API：`GET /api/maven-runner/settings` 读当前值（含 mvnResolved 解析结�
 - 另：编译期物理内存曾耗尽（15.7GB 余 0.5GB），javac 会产生假性「包不存在」错误，zwdt-web 曾 JVM OOM。
 修复方向（业务工程侧）：在 web 模块 pom 显式补充 `epoint-zwdt-common-bizlogic`、`epoint-jxgl-basic-api`、
 `epoint-jxgl-common-utils`、okhttp3 依赖；或在 IDEA 中 Maven Reload 后按新模型核对。插件侧无进一步动作。
+
+**「POM is invalid → 传递依赖全丢」型编译失败（2026-12-19，益阳 yyzwfw）**：web 编译报
+「com.epoint.yy.sms.service.ISmsSendService / cn.gov.hunan.zwfw.osp.sdk 不存在」但 jar 都在仓库。
+排查定案：`-X` 下可见 `The POM for epoint-yyzwfw-action:9.4.2 is invalid: 'dependencies.dependency.systemPath'
+must specify an absolute path but is ${project.basedir}/lib/...`——**Maven 要求 systemPath 绝对路径**，
+相对路径使仓库 pom 被判 invalid → action/bizlogic 的传递依赖（含 api）整体从 classpath 丢失；
+IDEA 编译不走 Maven model 严格校验所以不暴露。修复（业务工程侧）：把 action/bizlogic pom 的
+systemPath 全部绝对化（F:/…/lib/…），重新 `mvn install` 刷新仓库 pom 后 web 编译 BUILD SUCCESS。
+druid 的同款 invalid 警告无害（tools.jar systemPath，不影响编译链）。教训：凡「jar 在仓库但编译找不到」
+先查 `-X` 里有没有 POM invalid 警告——systemPath 相对路径是 Epoint 工程高频坑。
