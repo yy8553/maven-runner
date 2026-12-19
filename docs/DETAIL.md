@@ -101,7 +101,12 @@ API：`GET /api/maven-runner/settings` 读当前值（含 mvnResolved 解析结�
 - **修改插件源码后必须重新安装（remove + install）才会生效**：link 安装不等于热加载，旧进程内运行的仍是旧代码。
 - 面板写操作 CSRF 校验（本机开发面板策略）：Host 为回环时，拒绝携带 http(s) 跨站 Origin 的请求；放行无 Origin / Origin:null（file:// 桌面壳）/ 自定义协议 / 回环别名同端口。历史教训：严格全串比对与 host 比对都会误拒桌面壳的合法 POST（"origin rejected"），桌面端 Origin 形态不可预设。
 
-## 真机验收记录（2026-12-14，岳阳综管工程）
+## 版本记录
+
+- **v1.0.0**：首个完整版本（扫描/构建/启停/热部署/日志/面板/AI 工具/设置页全部落地，真机验收记录见本文件）。GitHub: https://github.com/yy8553/maven-runner
+- **v1.1.0**：运行插件继承识别——模块自身无运行插件时沿 parent 的 relativePath 定位父 pom，直接解析其 build/plugins 继承判定（parsePom 拒绝聚合包，此处绕过）；端口占位符支持（systemProperties 里 `${maven.tomcat.port}` 形式的 server.port 经 properties 插值解析）；修复继承分支 properties 未定义笔误。E2E：益阳 epoint-yyzwfw-parent 识别出 epoint-web-yyzwfw（war/tomcat7:run/8081，scope 标注「继承自父 pom」）。
+
+## 真机验收记录（v1.0）（2026-12-14，岳阳综管工程）
 
 | 场景 | 结果 |
 | --- | --- |
