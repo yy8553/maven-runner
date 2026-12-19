@@ -1,6 +1,6 @@
 {
   "name": "@local/maven-runner",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Maven 运行器 v1.1：扫描 Maven 工作区（全部 pom，含可运行模块识别与端口/上下文路径解析），提供 server 启动/停止/重启、一次性构建（默认 clean install，支持根工程聚合与任意模块）、端口占用预检与孤儿接管、健康检查退避、分通道实时日志（内存环形 + target/maven-runner-logs 落盘）；面板含运行与设置两个 Tab（设置经 configEditor 持久化）；AI 工具与 Web 面板双入口共用同一运行时。",
