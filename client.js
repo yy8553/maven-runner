@@ -943,63 +943,75 @@ window.__ModuleLoader__.load({
                     isOpen
                       ? h('div', { className: 'mvr-acc-body' },
                           detail !== null
-                            ? (detail.modules ?? []).map((mod) => {
-                                const st = mod.instance?.status ?? 'idle'
-                                const canStart = ['idle', 'stopped', 'exited', 'failed'].includes(st) && mod.portHolder === null && mod.orphan === null
-                                const canStop = ['running', 'starting'].includes(st)
-                                const startElapsed = st === 'starting' && mod.instance?.startedAt
-                                  ? Math.max(0, Math.round((Date.now() - mod.instance.startedAt) / 1000))
-                                  : null
-                                const timeoutSec = 600
-                                const remain = startElapsed !== null ? Math.max(0, timeoutSec - startElapsed) : null
-                                return h('div', { key: mod.dir, className: 'mvr-tree-wrap' },
-                                  h('div', { className: 'mvr-tree-module' + (mod.portHolder !== null ? ' mvr-tree-busy' : '') },
-                                    h('span', { className: 'mvr-dot ' + (st === 'running' ? 'mvr-dot-ok' : st === 'starting' ? 'mvr-dot-warn' : st === 'failed' ? 'mvr-dot-error' : mod.portHolder !== null ? 'mvr-dot-warn' : 'mvr-dot') }),
-                                    h('span', { className: 'mvr-tree-modname' }, mod.artifactId),
-                                    h('span', { className: 'mvr-meta' }, `端口 ${mod.port}`),
-                                    h('span', { className: 'mvr-meta mvr-spacer' },
-                                      mod.portHolder !== null
-                                        ? `🚫 端口被占${mod.portHolder.pid !== null ? `（PID ${mod.portHolder.pid}${mod.portHolder.name ? ` · ${mod.portHolder.name}` : ''}）` : ''}`
-                                        : mod.orphan !== null
-                                          ? `⚠ 上次残留进程（PID ${mod.orphan.pid}）`
-                                          : (st === 'starting' ? '端口探测中…' : (STATUS_META[st]?.label ?? st))),
-                                    canStart ? h('button', { className: 'mvr-button', onClick: () => onAction('start', { module: mod.dir }) }, '启动') : null,
-                                    canStop ? h('button', { className: 'mvr-button', onClick: () => onAction('stop', { module: mod.dir }) }, '停止') : null,
-                                    mod.portHolder !== null && mod.portHolder.pid !== null
-                                      ? h('button', { className: 'mvr-button', onClick: () => setTreeKillConfirm(treeKillConfirm === mod.dir ? null : mod.dir) }, '一键杀死')
+                            ? (() => {
+                                // 「正在运行」组的树形只展示运行相关模块（running/starting/端口占用/孤儿），
+                                // 未启动的不占屏——全部未运行时给一行提示。
+                                const activeMods = (detail.modules ?? []).filter((mod) => {
+                                  const st = mod.instance?.status ?? 'idle'
+                                  return ['running', 'starting'].includes(st) || mod.portHolder !== null || mod.orphan !== null
+                                })
+                                if (activeMods.length === 0) {
+                                  return [h('div', { key: 'noactive', className: 'mvr-empty' }, '该工程当前没有运行中的模块（可在「📂 已添加」组查看全部模块）')]
+                                }
+                                return activeMods.map((mod) => {
+                                  const st = mod.instance?.status ?? 'idle'
+                                  const canStop = ['running', 'starting'].includes(st)
+                                  const startElapsed = st === 'starting' && mod.instance?.startedAt
+                                    ? Math.max(0, Math.round((Date.now() - mod.instance.startedAt) / 1000))
+                                    : null
+                                  const timeoutSec = 600
+                                  const remain = startElapsed !== null ? Math.max(0, timeoutSec - startElapsed) : null
+                                  // 打开地址：running 用后端探测到的实例 URL；starting 时展示预期地址
+                                  // （healthUrl = http://127.0.0.1:<port><contextPath>）
+                                  const openUrl = st === 'running' ? (mod.instance?.url ?? null) : (st === 'starting' ? (mod.healthUrl ?? null) : null)
+                                  return h('div', { key: mod.dir, className: 'mvr-tree-wrap' },
+                                    h('div', { className: 'mvr-tree-module' + (mod.portHolder !== null ? ' mvr-tree-busy' : '') },
+                                      h('span', { className: 'mvr-dot ' + (st === 'running' ? 'mvr-dot-ok' : st === 'starting' ? 'mvr-dot-warn' : st === 'failed' ? 'mvr-dot-error' : mod.portHolder !== null ? 'mvr-dot-warn' : 'mvr-dot') }),
+                                      h('span', { className: 'mvr-tree-modname' }, mod.artifactId),
+                                      h('span', { className: 'mvr-meta' }, `端口 ${mod.port}`),
+                                      h('span', { className: 'mvr-meta mvr-spacer' },
+                                        mod.portHolder !== null
+                                          ? `🚫 端口被占${mod.portHolder.pid !== null ? `（PID ${mod.portHolder.pid}${mod.portHolder.name ? ` · ${mod.portHolder.name}` : ''}）` : ''}`
+                                          : mod.orphan !== null
+                                            ? `⚠ 上次残留进程（PID ${mod.orphan.pid}）`
+                                            : (st === 'starting' ? '启动中 · 端口探测中…' : (STATUS_META[st]?.label ?? st))),
+                                      canStop ? h('button', { className: 'mvr-button', onClick: () => onAction('stop', { module: mod.dir }) }, '停止') : null,
+                                      mod.portHolder !== null && mod.portHolder.pid !== null
+                                        ? h('button', { className: 'mvr-button', onClick: () => setTreeKillConfirm(treeKillConfirm === mod.dir ? null : mod.dir) }, '一键杀死')
+                                        : null,
+                                      mod.orphan !== null
+                                        ? h('button', { className: 'mvr-button', onClick: () => onAction('adopt-orphan', { module: mod.dir }) }, '接管并停止')
+                                        : null,
+                                      h('button', { className: 'mvr-button', onClick: () => onAction('build', { module: mod.dir, args: 'clean install' }) }, '构建'),
+                                      h('button', { className: 'mvr-button', onClick: () => onAction('toggle-logs', { module: mod.dir }) }, '日志'),
+                                    ),
+                                    openUrl !== null
+                                      ? h('div', { className: 'mvr-meta' }, h('a', { className: 'mvr-url', href: openUrl, target: '_blank', rel: 'noreferrer' }, `打开 ↗ ${openUrl}`))
                                       : null,
-                                    mod.orphan !== null
-                                      ? h('button', { className: 'mvr-button', onClick: () => onAction('adopt-orphan', { module: mod.dir }) }, '接管并停止')
+                                    treeKillConfirm === mod.dir && mod.portHolder !== null
+                                      ? h('div', { className: 'mvr-confirm-row' },
+                                          h('span', { className: 'mvr-log-error' },
+                                            `⚠ 强杀端口 ${mod.port} 的占用进程 PID ${mod.portHolder.pid}${mod.portHolder.name ? `（${mod.portHolder.name}）` : ''}？如果是其他工程的调试会话将被打断。`),
+                                          h('button', { className: 'mvr-button', onClick: () => {
+                                            setTreeKillConfirm(null)
+                                            onAction('start', { module: mod.dir, force: true })
+                                          } }, '确认强杀并启动'),
+                                          h('button', { className: 'mvr-button', onClick: () => setTreeKillConfirm(null) }, '取消'),
+                                        )
                                       : null,
-                                    h('button', { className: 'mvr-button', onClick: () => onAction('build', { module: mod.dir, args: 'clean install' }) }, '构建'),
-                                    h('button', { className: 'mvr-button', onClick: () => onAction('toggle-logs', { module: mod.dir }) }, '日志'),
-                                  ),
-                                  treeKillConfirm === mod.dir && mod.portHolder !== null
-                                    ? h('div', { className: 'mvr-confirm-row' },
-                                        h('span', { className: 'mvr-log-error' },
-                                          `⚠ 强杀端口 ${mod.port} 的占用进程 PID ${mod.portHolder.pid}${mod.portHolder.name ? `（${mod.portHolder.name}）` : ''}？如果是其他工程的调试会话将被打断。`),
-                                        h('button', { className: 'mvr-button', onClick: () => {
-                                          setTreeKillConfirm(null)
-                                          onAction('start', { module: mod.dir, force: true })
-                                        } }, '确认强杀并启动'),
-                                        h('button', { className: 'mvr-button', onClick: () => setTreeKillConfirm(null) }, '取消'),
-                                      )
-                                    : null,
-                                  st === 'starting' && startElapsed !== null
-                                    ? h('div', { className: 'mvr-progress-row' },
-                                        h('div', { className: 'mvr-progress-bar' },
-                                          h('div', { className: 'mvr-progress-fill', style: { width: `${Math.min(95, (startElapsed / timeoutSec) * 100)}%` } })),
-                                        h('span', { className: 'mvr-meta' }, `已等待 ${startElapsed} 秒 · 超时还有 ${remain >= 60 ? `${Math.floor(remain / 60)} 分` : `${remain} 秒`}`))
-                                    : null,
-                                  mod.instance?.failureReason
-                                    ? h('div', { className: 'mvr-log-error' }, `失败原因：${mod.instance.failureReason}`)
-                                    : null,
-                                  mod.instance?.url && st === 'running'
-                                    ? h('div', { className: 'mvr-meta' }, h('a', { className: 'mvr-url', href: mod.instance.url, target: '_blank', rel: 'noreferrer' }, `打开 ↗ ${mod.instance.url}`))
-                                    : null,
-                                  logModule === mod.dir ? h(LogView, { module: mod.dir, logClearedAt: projectDetailCache[mod.dir]?.logClearedAt }) : null,
-                                )
-                              })
+                                    st === 'starting' && startElapsed !== null
+                                      ? h('div', { className: 'mvr-progress-row' },
+                                          h('div', { className: 'mvr-progress-bar' },
+                                            h('div', { className: 'mvr-progress-fill', style: { width: `${Math.min(95, (startElapsed / timeoutSec) * 100)}%` } })),
+                                          h('span', { className: 'mvr-meta' }, `已等待 ${startElapsed} 秒 · 超时还有 ${remain >= 60 ? `${Math.floor(remain / 60)} 分` : `${remain} 秒`}`))
+                                      : null,
+                                    mod.instance?.failureReason
+                                      ? h('div', { className: 'mvr-log-error' }, `失败原因：${mod.instance.failureReason}`)
+                                      : null,
+                                    logModule === mod.dir ? h(LogView, { module: mod.dir, logClearedAt: projectDetailCache[mod.dir]?.logClearedAt }) : null,
+                                  )
+                                })
+                              })()
                             : [h('div', { key: 'ld', className: 'mvr-empty' }, '模块清单加载中…')],
                         )
                       : null,
