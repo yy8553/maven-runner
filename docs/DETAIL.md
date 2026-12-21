@@ -153,3 +153,14 @@ IDEA 编译不走 Maven model 严格校验所以不暴露。修复（业务工�
 systemPath 全部绝对化（F:/…/lib/…），重新 `mvn install` 刷新仓库 pom 后 web 编译 BUILD SUCCESS。
 druid 的同款 invalid 警告无害（tools.jar systemPath，不影响编译链）。教训：凡「jar 在仓库但编译找不到」
 先查 `-X` 里有没有 POM invalid 警告——systemPath 相对路径是 Epoint 工程高频坑。
+
+**益阳启动链（2026-12-21 定案）**：yyzwfw / zwfwbase-web 两个工程启动失败的最终环境原因是
+**Oscar 数据库不可达**（jdbc.properties：`jdbc:oscar://172.19.157.94:2003/osrdb` 与
+`59.230.103.170:2003`，TcpTestSucceeded=False——政务内网/VPN 未连）。表现两种形态：
+yyzwfw 是 Spring 定时任务 Bean 构造器连库快速失败（Connection timed out → context 启动失败）；
+zwfwbase-web 是连接池初始化**长时间阻塞**（Tomcat connector 起了、HTTP 404、Spring init 无日志输出——
+日志停在「1 Spring WebApplicationInitializers detected」）。插件侧已尽的三层修复（systemPath 绝对化、
+rabbitmq 缺失类注释、jarsToSkip 注入）都有效：Tomcat/日志/热部署全部正常，唯数据库这坎需内网连通。
+另：zwfwbase-web 是 **F:\益阳\epoint-zwfwbase-web 独立工程**（不在 yyzwfw-parent 下），orphanOf 按
+pom 路径精确匹配不会与 yyzwfw-parent 下的同名模块混淆。数据库通后从面板点启动即可（jrebel + jarsToSkip
++ 仓库配置自动带上），健康地址为 `/epoint-zwfwbase-web/rest/`（父 pom `${maven.tomcat.path}/rest`）。
