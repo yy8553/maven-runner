@@ -681,10 +681,14 @@ window.__ModuleLoader__.load({
 
     // ---- 独立面板页（侧栏入口的主区视图） ---------------------------------------
 
+    // 组件卸载不丢数据：切换页签/侧栏时 StandalonePage 会重新挂载，
+    // 模块级缓存让上次加载的工程列表/详情立即渲染（后台静默刷新），不再闪「加载中/（无）」。
+    const pageCache = { projects: null, detail: {} }
+
     function StandalonePage() {
-      // 视图状态：projects=已扫描项目列表（首页）；project=某工程的模块卡片；picker=文件夹浏览
       const [view, setView] = useState({ kind: 'projects' })
-      const [projects, setProjects] = useState(null) // null=加载中
+      const [projects, setProjects] = useState(pageCache.projects) // null=首次打开还没拿到过数据
+      const [projectDetailCache, setProjectDetailCache] = useState(pageCache.detail)
       const [data, setData] = useState(null)
       const [logModule, setLogModule] = useState(null)
       const [pendingAction, setPendingAction] = useState(null)
@@ -696,17 +700,29 @@ window.__ModuleLoader__.load({
       const [checkedModules, setCheckedModules] = useState([]) // 扫描结果页勾选的模块 artifactId
       const [accOpen, setAccOpen] = useState({}) // 手风琴展开状态（按组名；默认
       const [expandedProjects, setExpandedProjects] = useState([]) // 就地展开模块树的工程目录
-      const [projectDetailCache, setProjectDetailCache] = useState({}) // dir -> {modules,...}（就地展开的按需数据）全展开）
       const [treeKillConfirm, setTreeKillConfirm] = useState(null) // 树形视图一键杀死确认：模块目录
       const [buildBeforeMap, setBuildBeforeMap] = useState(() => {
         try { return JSON.parse(window.localStorage.getItem('mvr.buildBefore') ?? '{}') } catch { return {} }
       })
 
+      /** 更新工程详情缓存：state 与模块级缓存同步（重挂载不丢数据）。 */
+      const updateDetailCache = (updater) => {
+        setProjectDetailCache((prev) => {
+          const next = updater(prev)
+          pageCache.detail = next
+          return next
+        })
+      }
+
       const loadProjects = useCallback(async () => {
         try {
           const res = await fetch(`${API}/scanned-projects`)
           const payload = await res.json()
-          if (payload?.ok === true) setProjects(payload.projects ?? [])
+          if (payload?.ok === true) {
+            const list = payload.projects ?? []
+            setProjects(list)
+            pageCache.projects = list // 写入模块级缓存：下次挂载立即可渲染
+          }
         } catch { /* 静默重试 */ }
       }, [])
 
@@ -736,10 +752,10 @@ window.__ModuleLoader__.load({
           fetch(`${API}/scan-dir?dir=${encodeURIComponent(dir)}`)
             .then((r) => r.json())
             .then((payload) => {
-              setProjectDetailCache((prev) => ({ ...prev, [dir]: payload?.ok === true ? payload : { modules: [], error: payload?.error ?? '扫描失败' } }))
+              updateDetailCache((prev) => ({ ...prev, [dir]: payload?.ok === true ? payload : { modules: [], error: payload?.error ?? '扫描失败' } }))
             })
             .catch(() => {
-              setProjectDetailCache((prev) => ({ ...prev, [dir]: { modules: [], error: '加载失败' } }))
+              updateDetailCache((prev) => ({ ...prev, [dir]: { modules: [], error: '加载失败' } }))
             })
             .finally(() => { detailInFlight.current.delete(dir) })
         })
@@ -752,7 +768,7 @@ window.__ModuleLoader__.load({
             fetch(`${API}/scan-dir?dir=${encodeURIComponent(dir)}`)
               .then((r) => r.json())
               .then((payload) => {
-                if (payload?.ok === true) setProjectDetailCache((prev) => ({ ...prev, [dir]: payload }))
+                if (payload?.ok === true) updateDetailCache((prev) => ({ ...prev, [dir]: payload }))
               })
               .catch(() => { /* 静默 */ })
           })
@@ -790,7 +806,7 @@ window.__ModuleLoader__.load({
 
       // 启动/构建成功时标记「该目录日志已重置」，LogView 监听此标记清空旧条目从 0 开始
       const markLogReset = (moduleKey) => {
-        setProjectDetailCache((prev) => {
+        updateDetailCache((prev) => {
           const d = prev[moduleKey]
           if (d === undefined) return prev
           return { ...prev, [moduleKey]: { ...d, logClearedAt: Date.now() } }
