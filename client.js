@@ -369,14 +369,12 @@ window.__ModuleLoader__.load({
         : pending?.action === 'adopt-orphan' ? '接管中…'
         : null
 
-      // starting 期进度信息：已等待时长 + 启动超时倒计时（startTimeoutMs 默认 10 分钟）
+      // starting 期进度信息：只显示启动耗时（不做超时判定，大工程/等内网数据库可能很久）
       const startElapsed = status === 'starting' && inst?.startedAt
         ? Math.max(0, Math.round((Date.now() - inst.startedAt) / 1000))
         : null
-      const startTimeoutSec = Math.round((mod.startTimeoutMs ?? 600000) / 1000)
-      const startRemain = startElapsed !== null ? Math.max(0, startTimeoutSec - startElapsed) : null
       const startProgress = startElapsed !== null
-        ? `已等待 ${startElapsed >= 60 ? `${Math.floor(startElapsed / 60)} 分 ${startElapsed % 60} 秒` : `${startElapsed} 秒`} · 超时还有 ${startRemain >= 60 ? `${Math.floor(startRemain / 60)} 分` : `${startRemain} 秒`}`
+        ? `启动耗时 ${startElapsed >= 60 ? `${Math.floor(startElapsed / 60)} 分 ${startElapsed % 60} 秒` : `${startElapsed} 秒`}`
         : null
 
       return h(
@@ -982,8 +980,6 @@ window.__ModuleLoader__.load({
                                   const startElapsed = st === 'starting' && mod.instance?.startedAt
                                     ? Math.max(0, Math.round((Date.now() - mod.instance.startedAt) / 1000))
                                     : null
-                                  const timeoutSec = 600
-                                  const remain = startElapsed !== null ? Math.max(0, timeoutSec - startElapsed) : null
                                   // 打开地址：running 用后端探测到的实例 URL；starting 时展示预期地址
                                   // （healthUrl = http://127.0.0.1:<port><contextPath>）
                                   const openUrl = st === 'running' ? (mod.instance?.url ?? null) : (st === 'starting' ? (mod.healthUrl ?? null) : null)
@@ -1025,9 +1021,7 @@ window.__ModuleLoader__.load({
                                       : null,
                                     st === 'starting' && startElapsed !== null
                                       ? h('div', { className: 'mvr-progress-row' },
-                                          h('div', { className: 'mvr-progress-bar' },
-                                            h('div', { className: 'mvr-progress-fill', style: { width: `${Math.min(95, (startElapsed / timeoutSec) * 100)}%` } })),
-                                          h('span', { className: 'mvr-meta' }, `已等待 ${startElapsed} 秒 · 超时还有 ${remain >= 60 ? `${Math.floor(remain / 60)} 分` : `${remain} 秒`}`))
+                                          h('span', { className: 'mvr-meta' }, `启动耗时 ${startElapsed >= 60 ? `${Math.floor(startElapsed / 60)} 分 ${startElapsed % 60} 秒` : `${startElapsed} 秒`}`))
                                       : null,
                                     mod.instance?.failureReason
                                       ? h('div', { className: 'mvr-log-error' }, `失败原因：${mod.instance.failureReason}`)
