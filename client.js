@@ -975,18 +975,9 @@ window.__ModuleLoader__.load({
                     isOpen
                       ? h('div', { className: 'mvr-acc-body' },
                           detail !== null
-                            ? (() => {
-                                // 「正在运行」组的树形只展示运行相关模块（running/starting/端口占用/孤儿），
-                                // 未启动的不占屏——全部未运行时给一行提示。
-                                const activeMods = (detail.modules ?? []).filter((mod) => {
+                            ? (detail.modules ?? []).map((mod) => {
                                   const st = mod.instance?.status ?? 'idle'
-                                  return ['running', 'starting'].includes(st) || mod.portHolder !== null || mod.orphan !== null
-                                })
-                                if (activeMods.length === 0) {
-                                  return [h('div', { key: 'noactive', className: 'mvr-empty' }, '该工程当前没有运行中的模块（可在「📂 已添加」组查看全部模块）')]
-                                }
-                                return activeMods.map((mod) => {
-                                  const st = mod.instance?.status ?? 'idle'
+                                  const canStart = ['idle', 'stopped', 'exited', 'failed'].includes(st) && mod.portHolder === null && mod.orphan === null
                                   const canStop = ['running', 'starting'].includes(st)
                                   const startElapsed = st === 'starting' && mod.instance?.startedAt
                                     ? Math.max(0, Math.round((Date.now() - mod.instance.startedAt) / 1000))
@@ -1007,6 +998,7 @@ window.__ModuleLoader__.load({
                                           : mod.orphan !== null
                                             ? `⚠ 上次残留进程（PID ${mod.orphan.pid}）`
                                             : (st === 'starting' ? '启动中 · 端口探测中…' : (STATUS_META[st]?.label ?? st))),
+                                      canStart ? h('button', { className: 'mvr-button', onClick: () => onAction('start', { module: mod.dir }) }, '启动') : null,
                                       canStop ? h('button', { className: 'mvr-button', onClick: () => onAction('stop', { module: mod.dir }) }, '停止') : null,
                                       mod.portHolder !== null && mod.portHolder.pid !== null
                                         ? h('button', { className: 'mvr-button', onClick: () => setTreeKillConfirm(treeKillConfirm === mod.dir ? null : mod.dir) }, '一键杀死')
@@ -1043,7 +1035,6 @@ window.__ModuleLoader__.load({
                                     logModule === mod.dir ? h(LogView, { module: mod.dir, logClearedAt: projectDetailCache[mod.dir]?.logClearedAt }) : null,
                                   )
                                 })
-                              })()
                             : [h('div', { key: 'ld', className: 'mvr-empty' }, '模块清单加载中…')],
                         )
                       : null,
