@@ -730,6 +730,8 @@ window.__ModuleLoader__.load({
       // ① projectDetailCache（scan-dir 返回，含 portHolder/orphan 细节）
       // ② scanned-projects 列表里该工程的 modules（artifactId/port/status 齐全，立即渲染）
       // ③ 都没有 → null（渲染加载中），并触发 scan-dir 拉取补全
+      // expandedProjects 的键是 `${组名}|${工程目录}`（防两组联动）——所有读写都必须先剥前缀！
+      const stripExpandKey = (key) => String(key).includes('|') ? String(key).slice(String(key).indexOf('|') + 1) : String(key)
       const moduleDetail = (dir) => {
         const cached = projectDetailCache[dir]
         if (cached !== undefined) return cached
@@ -738,14 +740,27 @@ window.__ModuleLoader__.load({
         if (fromList !== undefined) {
           return {
             workspaceRoot: fromList.dir,
-            modules: (fromList.modules ?? []).map((m) => ({ ...m, dir: m.dir ?? '', instance: null, orphan: null, portHolder: null })),
+            // 回退数据同样构造 starting 视图：summaries 标了 starting 的模块（孤儿/占用推断）
+            // 在树形里也要按运行相关展示，与摘要口径一致
+            modules: (fromList.modules ?? []).map((m) => ({
+              ...m,
+              dir: m.dir ?? '',
+              instance: m.status === 'starting' || m.status === 'running' ? { status: m.status } : null,
+              orphan: null,
+              portHolder: null,
+            })),
           }
         }
         return null
       }
       const detailInFlight = useRef(new Set()) // 拉取去重（防失败目录无限重试）
       useEffect(() => {
-        const pending = expandedProjects.filter((d) => projectDetailCache[d] === undefined && !detailInFlight.current.has(d))
+        // 键剥前缀得到真实工程目录；缓存键仍用真实目录（两组共享同一份数据没问题——
+        // 详情是工程级数据，与展示无关；联动 bug 只存在于展开状态键）
+        const pending = expandedProjects
+          .map((key) => stripExpandKey(key))
+          .filter((dir, i, arr) => arr.indexOf(dir) === i)
+          .filter((dir) => projectDetailCache[dir] === undefined && !detailInFlight.current.has(dir))
         if (pending.length === 0) return
         pending.forEach((dir) => {
           detailInFlight.current.add(dir)
@@ -764,7 +779,8 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (expandedProjects.length === 0 || document.visibilityState === 'hidden') return undefined
         const timer = setInterval(() => {
-          expandedProjects.forEach((dir) => {
+          const dirs = [...new Set(expandedProjects.map((key) => stripExpandKey(key)))]
+          dirs.forEach((dir) => {
             fetch(`${API}/scan-dir?dir=${encodeURIComponent(dir)}`)
               .then((r) => r.json())
               .then((payload) => {
